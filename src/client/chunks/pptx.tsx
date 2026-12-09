@@ -1,18 +1,25 @@
-/** High-fidelity browser-native PPTX preview with slide navigation. */
+/**
+ * .pptx renderer chunk (lazy): a high-fidelity browser-native preview with
+ * slide navigation, backed by @aiden0z/pptx-renderer. The renderer is imported
+ * statically so the whole library lives in this chunk and arrives only when a
+ * .pptx file is first opened.
+ */
 import { useEffect, useRef, useState } from 'react'
-import { downloadUrl, mediaUrl, type SessionScope } from './urls.ts'
-import { t } from './locales.ts'
-import css from './office.module.css'
+import { PptxViewer, RECOMMENDED_ZIP_LIMITS } from '@aiden0z/pptx-renderer'
+import type { OfficeViewProps } from '../office-types.ts'
 
-type PptxViewerInstance = import('@aiden0z/pptx-renderer').PptxViewer
+type PptxViewerInstance = PptxViewer
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; count: number }
   | { status: 'error'; message: string }
 
-export function PptxView(props: { scope: SessionScope; path: string; title: string }) {
-  const { scope, path, title } = props
+/**
+ * Render a .pptx file with slide navigation.
+ * @param props - media/download URLs, title, translator, and the shared CSS class map.
+ */
+export function PptxView({ mediaUrl, downloadUrl, title, t, css }: OfficeViewProps): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<PptxViewerInstance | null>(null)
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
@@ -27,11 +34,9 @@ export function PptxView(props: { scope: SessionScope; path: string; title: stri
     setSlide(0)
     void (async () => {
       try {
-        const response = await fetch(mediaUrl(scope, path), { signal: controller.signal })
+        const response = await fetch(mediaUrl, { signal: controller.signal })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const bytes = await response.arrayBuffer()
-        if (controller.signal.aborted) return
-        const { PptxViewer, RECOMMENDED_ZIP_LIMITS } = await import('@aiden0z/pptx-renderer')
         if (controller.signal.aborted) return
         const viewer = await PptxViewer.open(bytes, host, {
           renderMode: 'slide',
@@ -74,7 +79,7 @@ export function PptxView(props: { scope: SessionScope; path: string; title: stri
       viewerRef.current = null
       host.innerHTML = ''
     }
-  }, [scope.sessionId, scope.cwd, path])
+  }, [mediaUrl])
 
   const navigate = (target: number): void => {
     const viewer = viewerRef.current
@@ -113,7 +118,7 @@ export function PptxView(props: { scope: SessionScope; path: string; title: stri
         >
           {t('nextSlide')}
         </button>
-        <a className={css.editorDownloadLink} href={downloadUrl(scope, path)} download>
+        <a className={css.editorDownloadLink} href={downloadUrl} download>
           {t('downloadToView')}
         </a>
       </div>

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { officeViewers } from '../src/client/index.tsx'
+import { CHUNK_SPECS } from '../src/client/lazy-office.tsx'
 
 describe('officeViewers descriptors', () => {
   it('registers exactly the three Office viewers', () => {
@@ -29,5 +30,27 @@ describe('officeViewers descriptors', () => {
       expect(v.title, v.id).toBeDefined()
       expect(v.icon, v.id).toBeDefined()
     }
+  })
+
+  it('maps each viewer to a package-local client chunk', () => {
+    expect(CHUNK_SPECS).toEqual({
+      docx: './client.docx.js',
+      xlsx: './client.xlsx.js',
+      pptx: './client.pptx.js',
+    })
+    for (const spec of Object.values(CHUNK_SPECS)) {
+      expect(spec.slice(2)).toMatch(/^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/)
+    }
+  })
+
+  it('renders the lazy wrapper without loading a chunk', () => {
+    const docx = officeViewers().find(viewer => viewer.id === 'docx')
+    expect(docx).toBeDefined()
+    const element = docx!.component({
+      scope: { sessionId: 'session' },
+      path: 'notes.docx',
+      title: 'notes.docx',
+    } as never)
+    expect(element).toBeTruthy()
   })
 })
