@@ -80,7 +80,7 @@
   background: var(--dsw-alias-bg-base);
 }
 
-/* docx-preview renders into a wrapper div with .docx className; the host
+/* The Word renderer renders into a wrapper div with .docx className; the host
    above scrolls while the wrapper holds the page flow. */
 .editorDocxWrap {
   flex: none;
@@ -117,7 +117,7 @@
   cursor: pointer;
 }
 
-/* Excel preview: the Univer canvas fills the pane; the overlay covers it
+/* Excel preview: the spreadsheet canvas fills the pane; the overlay covers it
    while loading / on error. */
 .editorXlsx {
   position: relative;
@@ -127,7 +127,7 @@
   background: var(--dsw-alias-bg-base);
 }
 
-.editorUniverHost {
+.editorSheetHost {
   width: 100%;
   height: 100%;
   min-width: 0;

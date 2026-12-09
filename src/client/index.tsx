@@ -6,21 +6,25 @@
  * strategy, priority 0) so existing files route the same way, and the Side
  * card settings inventory shows them with their own title + icon.
  *
- * The heavy render libraries (docx-preview / Univer + SheetJS / pptx-renderer)
- * live in THIS bundle only, keeping better-sidebar's own client bundle small.
+ * This entry bundle holds no Office render library: each viewer's renderer
+ * lives in its own package-local chunk (`lib/client.<name>.js`) and is fetched
+ * by the DSH client-module loader only when a file of that type is first
+ * opened. The lazy wrapper mirrors better-sidebar's `lazyChunkComponent`
+ * loading/error affordances.
  */
-import { createElement } from 'react'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import { createElement, type ComponentType } from 'react'
 // Type-only: pulls better-sidebar's `declare module 'cordis'` Context merge
 // (ctx.betterSidebar) and the FileViewerDescriptor type. Erased at build time,
-// so it never hits the client-bundle purity gate.
+// so it never reaches the client-bundle purity gate.
 import type {} from 'dsh-better-sidebar/client'
 import type { FileViewerDescriptor } from 'dsh-better-sidebar'
-import { DocxView, XlsxView } from './office-view.tsx'
-import { PptxView } from './PptxView.tsx'
+import { lazyOfficeComponent, loadOfficeChunk } from './lazy-office.tsx'
 import { IconDocxOutline16, IconPptxOutline16, IconXlsxOutline16 } from './icons.tsx'
 import { NS, attachBetterLocale, attachLocale, en, t, zh } from './locales.ts'
 import { dicts } from './dictionaries.ts'
+import { downloadUrl, mediaUrl, type SessionScope } from './urls.ts'
+import css from './office.module.css'
+import type { OfficeViewProps } from './office-types.ts'
 
 /** The DSH LocaleRuntime face this plugin consumes (structural mirror; the
  *  `@deepseek-ai/dsh-client-locale` augmentation does not reach this bundle's
@@ -39,9 +43,38 @@ type BetterLocaleStore = {
   register(ns: string, dicts: Record<string, Record<string, string>>): () => void
 }
 
+/** The client cordis surface `apply` uses (structural mirror of the runtime's
+ *  ClientContext; only these two members are touched). */
+export interface OfficeClientContext {
+  effect(callback: () => void | (() => void), label?: string): () => void
+  get(name: string): unknown
+}
+
 /** Services required before mounting: better-sidebar's client service + the
  *  DSH locale service (the viewer copy follows its active locale). */
 export const inject = ['betterSidebar', 'locale']
+
+/** Loaders for the three package-local chunks; each calls
+ *  `require.async('./client.<name>.js')`. Module-level so the wrappers keep a
+ *  stable identity across descriptor reads. */
+const loadDocx = () => loadOfficeChunk('docx') as Promise<{ DocxView: ComponentType<OfficeViewProps> }>
+const loadXlsx = () => loadOfficeChunk('xlsx') as Promise<{ XlsxView: ComponentType<OfficeViewProps> }>
+const loadPptx = () => loadOfficeChunk('pptx') as Promise<{ PptxView: ComponentType<OfficeViewProps> }>
+
+const LazyDocxView = lazyOfficeComponent(loadDocx, mod => mod.DocxView)
+const LazyXlsxView = lazyOfficeComponent(loadXlsx, mod => mod.XlsxView)
+const LazyPptxView = lazyOfficeComponent(loadPptx, mod => mod.PptxView)
+
+/** Compute the props every chunked viewer receives from the entry bundle. */
+function viewerProps(scope: SessionScope, path: string, title: string): OfficeViewProps {
+  return {
+    mediaUrl: mediaUrl(scope, path),
+    downloadUrl: downloadUrl(scope, path),
+    title,
+    t,
+    css,
+  }
+}
 
 /** The three Office viewer descriptors (id / exts match the former built-ins). */
 export function officeViewers(): readonly FileViewerDescriptor[] {
@@ -52,7 +85,7 @@ export function officeViewers(): readonly FileViewerDescriptor[] {
       icon: (size: number) => createElement(IconDocxOutline16, { size }),
       exts: ['docx'],
       fetchStrategy: 'mediaUrl',
-      component: ({ scope, path, title }) => createElement(DocxView, { scope, path, title }),
+      component: ({ scope, path, title }) => createElement(LazyDocxView, viewerProps(scope, path, title)),
     },
     {
       id: 'xlsx',
@@ -60,7 +93,7 @@ export function officeViewers(): readonly FileViewerDescriptor[] {
       icon: (size: number) => createElement(IconXlsxOutline16, { size }),
       exts: ['xlsx'],
       fetchStrategy: 'mediaUrl',
-      component: ({ scope, path, title }) => createElement(XlsxView, { scope, path, title }),
+      component: ({ scope, path, title }) => createElement(LazyXlsxView, viewerProps(scope, path, title)),
     },
     {
       id: 'pptx',
@@ -68,7 +101,7 @@ export function officeViewers(): readonly FileViewerDescriptor[] {
       icon: (size: number) => createElement(IconPptxOutline16, { size }),
       exts: ['pptx'],
       fetchStrategy: 'mediaUrl',
-      component: ({ scope, path, title }) => createElement(PptxView, { scope, path, title }),
+      component: ({ scope, path, title }) => createElement(LazyPptxView, viewerProps(scope, path, title)),
     },
   ]
 }
@@ -77,7 +110,7 @@ export function officeViewers(): readonly FileViewerDescriptor[] {
  * Client plugin body.
  * @param ctx - the client cordis context (betterSidebar + locale services).
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: OfficeClientContext): void {
   // The viewer copy follows the DSH i18n system: attach the locale service
   // so the module-level t()/zh-en chain resolves the Host-backed language
   // preference, register the plugin's dictionaries into the shared locale
